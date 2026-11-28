@@ -14,6 +14,7 @@ readonly SELF_DIR REPO_DIR
 readonly PACKAGES="$REPO_DIR/scripts/packages.sh"
 readonly SHELL_SETUP="$REPO_DIR/shell/setup.sh"
 readonly VIM_SETUP="$REPO_DIR/vim/setup.sh"
+readonly FONTS_SETUP="$REPO_DIR/scripts/fonts.sh"
 readonly GNOME_SETUP="$REPO_DIR/settings.sh"
 readonly BACKTITLE='linux-settings — выборочная установка'
 
@@ -26,7 +27,7 @@ usage() {
 
 Нужны dialog (штатный Fedora RPM, вручную: sudo dnf install dialog) и
 настоящий терминал. Без меню доступны отдельные цели make packages,
-make extras, make shell, make vim и make apply.
+make extras, make shell, make vim, make fonts и make apply.
 
 Коды выхода:
   0  выбранное применено либо пользователь штатно отменил меню
@@ -56,6 +57,7 @@ refuse() {
       printf '  make extras    — ripgrep, fd-find, fzf, zoxide, btop, tmux и Docker\n'
       printf '  make shell     — Starship и блок Bash\n'
       printf '  make vim       — ~/.vimrc, если своего файла нет\n'
+      printf '  make fonts     — Nerd Fonts Caskaydia Cove и JetBrains Mono\n'
       printf '  make apply     — GNOME Alt+Shift и Alt+T\n'
       printf '\nНичего не изменено.\n'
    } >&2
@@ -135,7 +137,7 @@ load_rpm_items() {
 }
 
 load_config_items() {
-   local shell_state vim_state tag
+   local shell_state vim_state fonts_state tag
 
    if "$SHELL_SETUP" --check >/dev/null 2>&1; then
       shell_state='настроено'
@@ -148,6 +150,11 @@ load_config_items() {
       vim_state='есть другой файл, не заменяется'
    else
       vim_state='не установлен'
+   fi
+   if "$FONTS_SETUP" --check >/dev/null 2>&1; then
+      fonts_state='установлены'
+   else
+      fonts_state='не установлены'
    fi
 
    tag=shell
@@ -162,6 +169,13 @@ load_config_items() {
    TAG_KIND[$tag]=action
    TAG_LABEL[$tag]="конфиг Vim (~/.vimrc) — $vim_state"
    TAG_SHORT[$tag]='конфиг Vim (~/.vimrc)'
+   CONFIG_TAGS+=("$tag")
+
+   tag=fonts
+   TAG_CATEGORY[$tag]=config
+   TAG_KIND[$tag]=action
+   TAG_LABEL[$tag]="Nerd Fonts: Caskaydia Cove и JetBrains Mono — $fonts_state"
+   TAG_SHORT[$tag]='Nerd Fonts (Caskaydia Cove, JetBrains Mono)'
    CONFIG_TAGS+=("$tag")
 
    tag=gnome
@@ -390,6 +404,9 @@ apply_selection() {
    fi
    if [[ -n ${SELECTED[vim]+x} ]]; then
       "$VIM_SETUP" || return $?
+   fi
+   if [[ -n ${SELECTED[fonts]+x} ]]; then
+      "$FONTS_SETUP" || return $?
    fi
    if [[ -n ${SELECTED[gnome]+x} ]]; then
       "$GNOME_SETUP" apply || return $?

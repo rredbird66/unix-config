@@ -31,6 +31,7 @@ show_backups() {
 run_check 'Пакеты' ./scripts/packages.sh --check
 run_check 'Bash и Starship' ./shell/setup.sh --check
 run_check 'Vim' ./vim/setup.sh --check
+run_check 'Шрифты' ./scripts/fonts.sh --check
 run_check 'GNOME' ./settings.sh status
 
 printf '\nРезервные копии\n'

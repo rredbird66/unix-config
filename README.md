@@ -19,7 +19,7 @@ SSH-пример, Oh My Posh) с настройками GNOME. Всё разво
 | `ai/opencode/` | TUI-плагин statusline для OpenCode (лимиты OpenAI, Kimi и Go) |
 | `ssh/config.example` | безопасный пример `~/.ssh/config`, автоматически не устанавливается |
 | `Makefile` | команды `make help/setup/packages/shell/vim/...` |
-| `scripts/` | меню `make setup`, установка пакетов, диагностика и отчёт о состоянии батареи |
+| `scripts/` | меню `make setup`, установка пакетов и шрифтов, диагностика и отчёт о состоянии батареи |
 | `tests/gnome.sh` | проверки `settings.sh` в изолированном профиле |
 | `manuals/` | шпаргалки по Bash, Git, SSH, утилитам, Vim, архивам, системе и контейнерам |
 
@@ -41,7 +41,9 @@ SSH-пример, Oh My Posh) с настройками GNOME. Всё разво
 
 Для работы скриптов нужны обычные утилиты Fedora: `bash`, `coreutils`, `curl`,
 `tar`, `flock` (`util-linux`), `gsettings` (`glib2`) и `ptyxis`. Для проверки
-SSH-примера нужен пакет `openssh-clients`.
+SSH-примера нужен пакет `openssh-clients`. Для `make fonts` дополнительно нужны
+`unzip` и `fontconfig` (`fc-cache`, `fc-list`); оба обычно уже стоят в Fedora
+Workstation.
 
 Для интерактивного `make setup` дополнительно нужен `dialog` — штатный RPM
 Fedora. Он не входит в базовый или дополнительный набор и **не ставится
@@ -86,6 +88,7 @@ make packages        # проверить/поставить vim-enhanced, mc, h
 make extras          # дополнительно: поиск, навигация, btop, tmux и Docker
 make shell           # Starship + блок в ~/.bashrc, без sudo
 make vim             # установить ~/.vimrc, если его ещё нет
+make fonts           # Nerd Fonts Caskaydia Cove и JetBrains Mono в ~/.local/share/fonts
 make status          # ./settings.sh status, только чтение
 make apply           # GNOME: Alt+Shift и Alt+T, без sudo
 make undo            # откатить только изменения settings.sh
@@ -94,12 +97,12 @@ make doctor          # проверить пакеты, конфиги и сос
 make test            # прогнать тесты GNOME в изолированном профиле
 ```
 
-`make shell`, `make vim`, `make apply` и `make undo` меняют файлы в `$HOME` или
-настройки GNOME. `make setup` тоже может их изменить, но только после итогового
-подтверждения и только для отмеченных пунктов. `make status`, `make help`,
-`make battery`, `make doctor`, `make shell-check`, `make vim-check` и `make check`
-не меняют пользовательские настройки. `make test` пишет только во временный
-профиль.
+`make shell`, `make vim`, `make fonts`, `make apply` и `make undo` меняют файлы
+в `$HOME` или настройки GNOME. `make setup` тоже может их изменить, но только
+после итогового подтверждения и только для отмеченных пунктов. `make status`,
+`make help`, `make battery`, `make doctor`, `make shell-check`, `make vim-check`,
+`make fonts-check` и `make check` не меняют пользовательские настройки.
+`make test` пишет только во временный профиль.
 
 ## RPM-пакеты
 
@@ -129,7 +132,8 @@ make test            # прогнать тесты GNOME в изолирован
 - **Базовые пакеты** — `vim-enhanced`, `mc`, `htop`;
 - **Дополнительные утилиты** — `ripgrep`, `fd-find`, `fzf`, `zoxide`, `btop`,
   `tmux`, Docker Engine;
-- **Настройки** — Starship и Bash, конфиг Vim, GNOME `Alt+Shift`/`Alt+T`.
+- **Настройки** — Starship и Bash, конфиг Vim, Nerd Fonts, GNOME
+  `Alt+Shift`/`Alt+T`.
 
 В категории пробел отмечает пункт, Enter сохраняет выбор и возвращается в
 главное меню. «Назад» или Esc отменяет только правки текущего захода: прежние
@@ -262,11 +266,22 @@ starship --version    # starship 1.27.0
 - для замены другого `~/.vimrc` требуется `./vim/setup.sh --replace`. Перед
   заменой создаётся резервная копия, путь к ней скрипт выводит в терминале;
 - сохраняет симлинк `~/.vimrc`, записывая в его цель;
-- не использует Vundle и Syntastic, не требует `solarized8`;
-- включает нумерацию строк, отступы четырьмя пробелами, тёмный фон и встроенную
-  тему `habamax` с запасным `default`;
+- при первом запуске Vim сам скачивает менеджер `vim-plug` и плагины
+  `NERDTree`, `nerdtree-git-plugin`, `lightline`, `awesome-vim-colorschemes`
+  и `vim-devicons` (нужен интернет; без сети конфигурация работает на
+  встроенной теме);
+- иконки `vim-devicons` и git-статусы в дереве требуют Nerd Font — его ставит
+  `make fonts`, в терминале нужно выбрать `Caskaydia Cove Nerd Font` или
+  `JetBrainsMono Nerd Font`;
+- тема `solarized8` из набора, запасные — `habamax` и `default`;
+- `<leader>n` открывает дерево файлов, `<leader>N` показывает в дереве текущий
+  файл (leader по умолчанию — `\`);
+- включает нумерацию строк, отступы четырьмя пробелами и тёмный фон;
 - необязательный встроенный пакет `matchit` подключается через `packadd`, если
   он есть в поставке Vim; без него конфигурация тоже запускается.
+
+Плагины ставятся в `~/.vim/plugged`, обновляются командой `:PlugUpdate`;
+`vim-plug` лежит в `~/.vim/autoload/plug.vim`.
 
 Проверка:
 
@@ -277,6 +292,41 @@ vim -Nu ~/.vimrc -n +q
 ```
 
 Откат: восстановить `~/.vimrc` из резервной копии.
+
+## Шрифты
+
+`make fonts` (или `./scripts/fonts.sh`) ставит моноширинные Nerd Fonts без
+`sudo`:
+
+- **Caskaydia Cove Nerd Font** — из архива `CascadiaCode.zip`;
+- **JetBrainsMono Nerd Font** — из архива `JetBrainsMono.zip`.
+
+Скрипт скачивает выпуск `ryanoasis/nerd-fonts` (по умолчанию `v3.5.1`), сверяет
+SHA-256 с `SHA-256.txt` из того же выпуска и распаковывает `.ttf` в
+`~/.local/share/fonts/caskaydia-cove` и `~/.local/share/fonts/jetbrains-mono`,
+затем обновляет кэш `fc-cache`. Архивы большие (около 55 и 130 МБ). Уже
+доступное семейство повторно не скачивается; `./scripts/fonts.sh --force`
+переустанавливает, `make fonts-check` только проверяет.
+
+Другая версия Nerd Fonts:
+
+```bash
+NERD_FONTS_VERSION=v3.4.0 make fonts
+```
+
+Выбрать шрифт в Ptyxis (`11` — размер):
+
+```bash
+gsettings set org.gnome.Ptyxis use-system-font false
+gsettings set org.gnome.Ptyxis font-name 'Caskaydia Cove Nerd Font 11'
+```
+
+Проверка:
+
+```bash
+make fonts-check
+fc-list | grep -i 'Caskaydia\|JetBrains'
+```
 
 ## SSH-пример
 
