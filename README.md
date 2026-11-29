@@ -16,11 +16,12 @@ SSH-пример, Oh My Posh) с настройками GNOME. Всё разво
 | `shell/bashrc.example` | исторический `.bashrc` из `unix-config` (для поиска старых строк Oh My Posh) |
 | `shell/legacy/` | старая тема Oh My Posh, сохранена для восстановления prompt |
 | `vim/` | конфигурация Vim и её установка в `~/.vimrc` |
-| `ai/opencode/` | TUI-плагин statusline для OpenCode (лимиты OpenAI, Kimi и Go) |
+| `ai/opencode/` | скиллы Qt, Superpowers, planning-with-files и ru-text, MCP qt-docs и TUI-плагин statusline |
 | `ssh/config.example` | безопасный пример `~/.ssh/config`, автоматически не устанавливается |
 | `Makefile` | команды `make help/setup/packages/shell/vim/...` |
 | `scripts/` | меню `make setup`, установка пакетов и шрифтов, диагностика и отчёт о состоянии батареи |
 | `tests/gnome.sh` | проверки `settings.sh` в изолированном профиле |
+| `tests/opencode.sh` | проверки `ai/opencode/setup.sh` в изолированном профиле |
 | `manuals/` | шпаргалки по Bash, Git, SSH, утилитам, Vim, архивам, системе и контейнерам |
 
 ## Шпаргалки
@@ -67,6 +68,7 @@ sudo dnf install dialog
 | `zoxide` | переход в часто посещаемые каталоги командой `z` |
 | `btop` | монитор процессов, дисков и сети |
 | `tmux` | терминальные сессии, к которым можно вернуться после разрыва SSH |
+| `clang-tools-extra` | `clangd` для LSP в OpenCode |
 | `docker-ce` | Docker Engine из официального репозитория Docker |
 
 Дополнительный набор ставится отдельно от `make packages`. Если нужен один
@@ -85,10 +87,11 @@ Yazi не требует COPR: скачайте официальный архи�
 make                 # справка; цель по умолчанию — help
 make setup           # интерактивное меню по категориям (нужен dialog и TTY)
 make packages        # проверить/поставить vim-enhanced, mc, htop
-make extras          # дополнительно: поиск, навигация, btop, tmux и Docker
+make extras          # дополнительно: поиск, навигация, btop, tmux, clangd и Docker
 make shell           # Starship + блок в ~/.bashrc, без sudo
 make vim             # установить ~/.vimrc, если его ещё нет
 make fonts           # Nerd Fonts Caskaydia Cove и JetBrains Mono в ~/.local/share/fonts
+make opencode        # скиллы Qt/Superpowers/planning/ru-text и MCP qt-docs для OpenCode
 make status          # ./settings.sh status, только чтение
 make apply           # GNOME: Alt+Shift и Alt+T, без sudo
 make undo            # откатить только изменения settings.sh
@@ -97,11 +100,12 @@ make doctor          # проверить пакеты, конфиги и сос
 make test            # прогнать тесты GNOME в изолированном профиле
 ```
 
-`make shell`, `make vim`, `make fonts`, `make apply` и `make undo` меняют файлы
-в `$HOME` или настройки GNOME. `make setup` тоже может их изменить, но только
-после итогового подтверждения и только для отмеченных пунктов. `make status`,
-`make help`, `make battery`, `make doctor`, `make shell-check`, `make vim-check`,
-`make fonts-check` и `make check` не меняют пользовательские настройки.
+`make shell`, `make vim`, `make fonts`, `make opencode`, `make apply` и
+`make undo` меняют файлы в `$HOME` или настройки GNOME. `make setup` тоже может
+их изменить, но только после итогового подтверждения и только для отмеченных
+пунктов. `make status`, `make help`, `make battery`, `make doctor`,
+`make shell-check`, `make vim-check`, `make fonts-check`, `make opencode-check`
+и `make check` не меняют пользовательские настройки.
 `make test` пишет только во временный профиль.
 
 ## RPM-пакеты
@@ -127,13 +131,15 @@ make test            # прогнать тесты GNOME в изолирован
 ## Интерактивное меню: make setup
 
 `make setup` запускается в настоящем терминале и показывает главное меню с
-тремя категориями:
+четырьмя категориями:
 
 - **Базовые пакеты** — `vim-enhanced`, `mc`, `htop`;
 - **Дополнительные утилиты** — `ripgrep`, `fd-find`, `fzf`, `zoxide`, `btop`,
   `tmux`, Docker Engine;
 - **Настройки** — Starship и Bash, конфиг Vim, Nerd Fonts, GNOME
-  `Alt+Shift`/`Alt+T`.
+  `Alt+Shift`/`Alt+T`;
+- **AI: OpenCode** — скиллы Qt, Superpowers, planning-with-files, ru-text и
+  MCP qt-docs.
 
 В категории пробел отмечает пункт, Enter сохраняет выбор и возвращается в
 главное меню. «Назад» или Esc отменяет только правки текущего захода: прежние
@@ -179,11 +185,12 @@ GNOME намеренно не разбирается из человекочит
 ## Диагностика
 
 `make doctor` показывает наличие базовых и дополнительных RPM, проверяет
-установку Starship и конфиг Vim, выводит состояние `Alt+Shift` и `Alt+T` и пути
-к резервным копиям `.bashrc`, `starship.toml` и `.vimrc`. При проблеме он
+установку Starship, конфиг Vim, шрифты и конфигурацию OpenCode, выводит
+состояние `Alt+Shift` и `Alt+T` и пути к резервным копиям `.bashrc`,
+`starship.toml`, `.vimrc` и `opencode.json`. При проблеме он
 продолжает остальные проверки и возвращает ненулевой код, если отсутствует
 базовый пакет или одна из проверок завершилась ошибкой. Отсутствующие
-дополнительные пакеты указаны для справки.
+дополнительные пакеты и неустановленный OpenCode указаны для справки.
 
 ## Shell: Starship вместо Oh My Posh
 
@@ -327,6 +334,43 @@ gsettings set org.gnome.Ptyxis font-name 'Caskaydia Cove Nerd Font 11'
 make fonts-check
 fc-list | grep -i 'Caskaydia\|JetBrains'
 ```
+
+## AI: OpenCode
+
+`make opencode` (или `./ai/opencode/setup.sh`) ставит управляемую конфигурацию
+OpenCode без `sudo`:
+
+- скиллы `qt-cmake-project` и `qt-cpp-review` из официального репозитория Qt;
+- скилл `planning-with-files` (skill-only, без нативных hooks);
+- скилл `ru-text` из локальной копии пользователя;
+- плагин Superpowers v7.0.2 с 15 скиллами;
+- MCP-сервер `qt-docs` (`https://qt-docs-mcp.qt.io/mcp`, без OAuth);
+- LSP `clangd` для C/C++ (нужен пакет `clang-tools-extra`).
+
+Скиллы копируются в `~/.config/opencode/skills/<vendor>/`, Superpowers — в
+`~/.config/opencode/superpowers`, настройки MCP, LSP и плагина аккуратно
+добавляются в `~/.config/opencode/opencode.json`. Существующие ключи JSON
+сохраняются. `cli.json`, плагин statusline, `service.json` и `~/.claude/skills`
+не изменяются. `ru-text` намеренно перекрывает одноимённый личный скилл из
+`~/.claude`.
+
+Установка работает без сети: скиллы и Superpowers лежат в репозитории. Сеть
+нужна только самому MCP `qt-docs` во время работы; локальную документацию Qt
+этот вариант не использует. Для `qt-cpp-review` нужен `python3`. Для LSP
+`clangd` нужен сам `clangd`: `make extras` ставит `clang-tools-extra`; без него
+остальные функции OpenCode работают, а LSP не запускается.
+
+Проверка и откат:
+
+```bash
+make opencode-check           # 0 — всё совпадает, 1 — расхождения, 3 — не установлено
+./ai/opencode/setup.sh --remove
+```
+
+`--force` заменяет отличающиеся неуправляемые каталоги или ключи с резервной
+копией. Версии и лицензии вендоренных материалов — в
+[`ai/opencode/NOTICE.md`](ai/opencode/NOTICE.md). Скиллы `qt-qml`,
+`qt-qml-review` и `desktop-qt` отложены до выбора GUI-стека.
 
 ## SSH-пример
 

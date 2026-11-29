@@ -5,7 +5,7 @@
 set -euo pipefail
 
 readonly BASE_PACKAGES=(vim-enhanced mc htop)
-readonly EXTRA_PACKAGES=(ripgrep fd-find fzf zoxide btop tmux docker-ce)
+readonly EXTRA_PACKAGES=(ripgrep fd-find fzf zoxide btop tmux clang-tools-extra docker-ce)
 readonly DOCKER_PACKAGES=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
 readonly DOCKER_REPO_ID='docker-ce-stable'
 readonly DOCKER_REPO_URL='https://download.docker.com/linux/fedora/docker-ce.repo'
@@ -46,6 +46,7 @@ package_installed() {
 package_display() {
    case $1 in
       docker-ce) printf 'Docker Engine (docker-ce)' ;;
+      clang-tools-extra) printf 'clangd (clang-tools-extra)' ;;
       *) printf '%s' "$1" ;;
    esac
 }

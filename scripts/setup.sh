@@ -15,6 +15,7 @@ readonly PACKAGES="$REPO_DIR/scripts/packages.sh"
 readonly SHELL_SETUP="$REPO_DIR/shell/setup.sh"
 readonly VIM_SETUP="$REPO_DIR/vim/setup.sh"
 readonly FONTS_SETUP="$REPO_DIR/scripts/fonts.sh"
+readonly OPENCODE_SETUP="$REPO_DIR/ai/opencode/setup.sh"
 readonly GNOME_SETUP="$REPO_DIR/settings.sh"
 readonly BACKTITLE='linux-settings — выборочная установка'
 
@@ -22,12 +23,12 @@ usage() {
    cat <<'EOF'
 Использование: ./scripts/setup.sh
 
-Интерактивное меню с тремя категориями:
-  базовые пакеты, дополнительные утилиты и настройки.
+Интерактивное меню с четырьмя категориями:
+  базовые пакеты, дополнительные утилиты, настройки и AI: OpenCode.
 
 Нужны dialog (штатный Fedora RPM, вручную: sudo dnf install dialog) и
 настоящий терминал. Без меню доступны отдельные цели make packages,
-make extras, make shell, make vim, make fonts и make apply.
+make extras, make shell, make vim, make fonts, make opencode и make apply.
 
 Коды выхода:
   0  выбранное применено либо пользователь штатно отменил меню
@@ -54,10 +55,11 @@ refuse() {
       printf 'make setup: %s\n\n' "$1"
       printf 'Отдельные цели без меню:\n'
       printf '  make packages  — vim-enhanced, mc, htop\n'
-      printf '  make extras    — ripgrep, fd-find, fzf, zoxide, btop, tmux и Docker\n'
+      printf '  make extras    — ripgrep, fd-find, fzf, zoxide, btop, tmux, clang-tools-extra и Docker\n'
       printf '  make shell     — Starship и блок Bash\n'
       printf '  make vim       — ~/.vimrc, если своего файла нет\n'
       printf '  make fonts     — Nerd Fonts Caskaydia Cove и JetBrains Mono\n'
+      printf '  make opencode  — скиллы Qt, Superpowers, planning-with-files, ru-text, MCP qt-docs и LSP clangd\n'
       printf '  make apply     — GNOME Alt+Shift и Alt+T\n'
       printf '\nНичего не изменено.\n'
    } >&2
@@ -81,6 +83,7 @@ ALL_TAGS=()
 readonly CATEGORY_TITLE_BASE='Базовые пакеты'
 readonly CATEGORY_TITLE_EXTRAS='Дополнительные утилиты'
 readonly CATEGORY_TITLE_CONFIG='Настройки'
+readonly CATEGORY_TITLE_AI='AI: OpenCode'
 
 rpm_label() {
    local name=$1 state=$2 status label
@@ -92,6 +95,8 @@ rpm_label() {
    label=$name
    if [[ $name == 'docker-ce' ]]; then
       label='Docker Engine (docker-ce)'
+   elif [[ $name == 'clang-tools-extra' ]]; then
+      label='clangd (clang-tools-extra)'
    fi
    printf '%s — %s' "$label" "$status"
    if [[ $name == 'vim-enhanced' ]]; then
@@ -137,7 +142,7 @@ load_rpm_items() {
 }
 
 load_config_items() {
-   local shell_state vim_state fonts_state tag
+   local shell_state vim_state fonts_state opencode_state tag rc
 
    if "$SHELL_SETUP" --check >/dev/null 2>&1; then
       shell_state='настроено'
@@ -155,6 +160,15 @@ load_config_items() {
       fonts_state='установлены'
    else
       fonts_state='не установлены'
+   fi
+   if "$OPENCODE_SETUP" --check >/dev/null 2>&1; then
+      opencode_state='настроено'
+   else
+      rc=$?
+      case $rc in
+         3) opencode_state='не установлено' ;;
+         *) opencode_state='есть расхождения' ;;
+      esac
    fi
 
    tag=shell
@@ -176,6 +190,13 @@ load_config_items() {
    TAG_KIND[$tag]=action
    TAG_LABEL[$tag]="Nerd Fonts: Caskaydia Cove и JetBrains Mono — $fonts_state"
    TAG_SHORT[$tag]='Nerd Fonts (Caskaydia Cove, JetBrains Mono)'
+   CONFIG_TAGS+=("$tag")
+
+   tag=opencode
+   TAG_CATEGORY[$tag]=ai
+   TAG_KIND[$tag]=action
+   TAG_LABEL[$tag]="скиллы Qt, Superpowers, planning-with-files, ru-text, MCP qt-docs и LSP clangd — $opencode_state"
+   TAG_SHORT[$tag]='OpenCode: скиллы, MCP qt-docs и LSP clangd'
    CONFIG_TAGS+=("$tag")
 
    tag=gnome
@@ -240,10 +261,11 @@ run_main_menu() {
    if MAIN_CHOICE=$(run_dialog --title 'linux-settings' \
       --cancel-label 'Выход' --ok-label 'Открыть' --no-tags --output-fd 3 \
       --menu 'Выберите раздел. Отметки хранятся до выхода; изменения применяются только после итогового подтверждения.' \
-      17 76 6 \
+      19 76 7 \
       base "Базовые пакеты — выбрано $(count_category base) из $(category_size base)" \
       extras "Дополнительные утилиты — выбрано $(count_category extras) из $(category_size extras)" \
       config "Настройки — выбрано $(count_category config) из $(category_size config)" \
+      ai "AI: OpenCode — выбрано $(count_category ai) из $(category_size ai)" \
       apply "Применить выбранное ($total)" \
       quit 'Выход без изменений' 3>&1); then
       rc=0
@@ -260,7 +282,7 @@ run_main_menu() {
    esac
 
    case $MAIN_CHOICE in
-      base | extras | config | apply | quit) return 0 ;;
+      base | extras | config | ai | apply | quit) return 0 ;;
       *)
          warn "dialog вернул неизвестный пункт главного меню: $MAIN_CHOICE"
          return 2
@@ -354,11 +376,12 @@ summary_item() {
 build_summary() {
    local category title tag items rpm_selected=0
    local -a lines=('Сводка выбранного:' '')
-   for category in base extras config; do
+   for category in base extras config ai; do
       case $category in
          base) title=$CATEGORY_TITLE_BASE ;;
          extras) title=$CATEGORY_TITLE_EXTRAS ;;
          config) title=$CATEGORY_TITLE_CONFIG ;;
+         ai) title=$CATEGORY_TITLE_AI ;;
       esac
       items=''
       for tag in "${ALL_TAGS[@]}"; do
@@ -407,6 +430,9 @@ apply_selection() {
    fi
    if [[ -n ${SELECTED[fonts]+x} ]]; then
       "$FONTS_SETUP" || return $?
+   fi
+   if [[ -n ${SELECTED[opencode]+x} ]]; then
+      "$OPENCODE_SETUP" || return $?
    fi
    if [[ -n ${SELECTED[gnome]+x} ]]; then
       "$GNOME_SETUP" apply || return $?
@@ -509,6 +535,10 @@ main() {
          config)
             edit_category config "$CATEGORY_TITLE_CONFIG" \
                'Пробел — отметить, Enter — сохранить и вернуться. Действия с конфигами по умолчанию не выбраны; пакет vim-enhanced сам ~/.vimrc не меняет.'
+            ;;
+         ai)
+            edit_category ai "$CATEGORY_TITLE_AI" \
+               'Пробел — отметить, Enter — сохранить и вернуться. Скиллы и MCP OpenCode ставятся без sudo и без сети; ~/.claude/skills не трогаются.'
             ;;
          apply)
             confirm_and_apply && return 0
