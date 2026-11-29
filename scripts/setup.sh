@@ -72,7 +72,9 @@ refuse() {
 
 declare -A SELECTED=()
 declare -A TAG_CATEGORY=()
-declare -A TAG_LABEL=()
+declare -A TAG_KEY=()
+declare -A TAG_DESC=()
+declare -A KEY_TO_TAG=()
 declare -A TAG_SHORT=()
 declare -A TAG_STATUS=()
 declare -A TAG_KIND=()
@@ -85,25 +87,29 @@ readonly CATEGORY_TITLE_EXTRAS='Дополнительные утилиты'
 readonly CATEGORY_TITLE_CONFIG='Настройки'
 readonly CATEGORY_TITLE_AI='AI: OpenCode'
 
-rpm_label() {
-   local name=$1 state=$2 status label
+# Описание пункта RPM: имя пакета показывается в отдельной колонке тега.
+rpm_desc() {
+   local name=$1 state=$2 status
    case $state in
       installed) status='уже установлен' ;;
       missing) status='не установлен' ;;
       *) die "packages.sh вернул неизвестное состояние пакета $name: $state" ;;
    esac
-   label=$name
-   if [[ $name == 'docker-ce' ]]; then
-      label='Docker Engine (docker-ce)'
-   elif [[ $name == 'clang-tools-extra' ]]; then
-      label='clangd (clang-tools-extra)'
-   fi
-   printf '%s — %s' "$label" "$status"
+   printf '%s' "$status"
    if [[ $name == 'vim-enhanced' ]]; then
       printf '; ~/.vimrc не трогает'
    elif [[ $name == 'docker-ce' ]]; then
       printf '; официальный репозиторий Docker'
+   elif [[ $name == 'clang-tools-extra' ]]; then
+      printf '; clangd для LSP'
    fi
+}
+
+register_key() {
+   local tag=$1 key=$2
+   [[ -z ${KEY_TO_TAG[$key]+x} ]] ||
+      die "дублирующийся пункт меню: $key"
+   KEY_TO_TAG[$key]=$tag
 }
 
 load_rpm_items() {
@@ -124,7 +130,9 @@ load_rpm_items() {
       TAG_CATEGORY[$tag]=$category
       TAG_KIND[$tag]=rpm
       TAG_STATUS[$tag]=$state
-      TAG_LABEL[$tag]=$(rpm_label "$name" "$state")
+      TAG_KEY[$tag]=$name
+      TAG_DESC[$tag]=$(rpm_desc "$name" "$state")
+      register_key "$tag" "$name"
       if [[ $name == 'docker-ce' ]]; then
          TAG_SHORT[$tag]='Docker Engine'
       else
@@ -174,36 +182,46 @@ load_config_items() {
    tag=shell
    TAG_CATEGORY[$tag]=config
    TAG_KIND[$tag]=action
-   TAG_LABEL[$tag]="Starship и Bash (без sudo) — $shell_state"
+   TAG_KEY[$tag]='Starship и Bash'
+   TAG_DESC[$tag]="без sudo — $shell_state"
    TAG_SHORT[$tag]='Starship и Bash'
+   register_key "$tag" 'Starship и Bash'
    CONFIG_TAGS+=("$tag")
 
    tag=vim
    TAG_CATEGORY[$tag]=config
    TAG_KIND[$tag]=action
-   TAG_LABEL[$tag]="конфиг Vim (~/.vimrc) — $vim_state"
+   TAG_KEY[$tag]='конфиг Vim'
+   TAG_DESC[$tag]="~/.vimrc — $vim_state"
    TAG_SHORT[$tag]='конфиг Vim (~/.vimrc)'
+   register_key "$tag" 'конфиг Vim'
    CONFIG_TAGS+=("$tag")
 
    tag=fonts
    TAG_CATEGORY[$tag]=config
    TAG_KIND[$tag]=action
-   TAG_LABEL[$tag]="Nerd Fonts: Caskaydia Cove и JetBrains Mono — $fonts_state"
+   TAG_KEY[$tag]='Nerd Fonts'
+   TAG_DESC[$tag]="Caskaydia Cove и JetBrains Mono — $fonts_state"
    TAG_SHORT[$tag]='Nerd Fonts (Caskaydia Cove, JetBrains Mono)'
+   register_key "$tag" 'Nerd Fonts'
    CONFIG_TAGS+=("$tag")
 
    tag=opencode
    TAG_CATEGORY[$tag]=ai
    TAG_KIND[$tag]=action
-   TAG_LABEL[$tag]="скиллы Qt, Superpowers, planning-with-files, ru-text, MCP qt-docs и LSP clangd — $opencode_state"
+   TAG_KEY[$tag]='OpenCode'
+   TAG_DESC[$tag]="скиллы, MCP qt-docs и LSP clangd — $opencode_state"
    TAG_SHORT[$tag]='OpenCode: скиллы, MCP qt-docs и LSP clangd'
+   register_key "$tag" 'OpenCode'
    CONFIG_TAGS+=("$tag")
 
    tag=gnome
    TAG_CATEGORY[$tag]=config
    TAG_KIND[$tag]=action
-   TAG_LABEL[$tag]='GNOME: Alt+Shift и Alt+T (без sudo)'
+   TAG_KEY[$tag]='GNOME'
+   TAG_DESC[$tag]='Alt+Shift и Alt+T (без sudo)'
    TAG_SHORT[$tag]='GNOME Alt+Shift и Alt+T'
+   register_key "$tag" 'GNOME'
    CONFIG_TAGS+=("$tag")
 
    ALL_TAGS=("${RPM_TAGS[@]}" "${CONFIG_TAGS[@]}")
@@ -294,6 +312,9 @@ run_main_menu() {
 # Категории
 # ---------------------------------------------------------------------------
 
+# Тег пункта показывается отдельной колонкой. В dialog 1.3-20250116
+# checklist с --no-tags и текстом пункта длиннее строки вообще не
+# рисует галочки, а переключение рисует их поверх текста.
 build_items() {
    local category=$1 tag state
    CHECKLIST_ITEMS=()
@@ -301,20 +322,21 @@ build_items() {
       [[ ${TAG_CATEGORY[$tag]} == "$category" ]] || continue
       state=off
       [[ -n ${SELECTED[$tag]+x} ]] && state=on
-      CHECKLIST_ITEMS+=("$tag" "${TAG_LABEL[$tag]}" "$state")
+      CHECKLIST_ITEMS+=("${TAG_KEY[$tag]}" "${TAG_DESC[$tag]}" "$state")
    done
 }
 
 update_category() {
-   local category=$1 choices=$2 tag
+   local category=$1 choices=$2 tag key
    local -A chosen=()
 
-   while IFS= read -r tag; do
-      [[ -n $tag ]] || continue
-      [[ -n ${TAG_CATEGORY[$tag]+x} ]] ||
-         die "dialog вернул неизвестный пункт: $tag. Ничего не изменено."
+   while IFS= read -r key; do
+      [[ -n $key ]] || continue
+      tag=${KEY_TO_TAG[$key]:-}
+      [[ -n $tag ]] ||
+         die "dialog вернул неизвестный пункт: $key. Ничего не изменено."
       [[ ${TAG_CATEGORY[$tag]} == "$category" ]] ||
-         die "dialog вернул пункт из другой категории: $tag. Ничего не изменено."
+         die "dialog вернул пункт из другой категории: $key. Ничего не изменено."
       chosen[$tag]=1
    done <<<"$choices"
 
@@ -335,7 +357,7 @@ edit_category() {
 
    build_items "$category"
    if choices=$(run_dialog --title "$title" \
-      --ok-label 'Сохранить' --cancel-label 'Назад' --no-tags \
+      --ok-label 'Сохранить' --cancel-label 'Назад' \
       --separate-output --output-fd 3 \
       --checklist "$prompt" 20 78 10 "${CHECKLIST_ITEMS[@]}" 3>&1); then
       rc=0
